@@ -244,7 +244,21 @@ function nuevoBuque(){
 const B = () => S.buques.find(b => b.id === S.actual) || null;
 
 /* ---------- formatos ---------- */
-const parseNum = s => { if (s === "" || s == null) return 0; const n = parseFloat(String(s).replace(/\./g, "").replace(",", ".")); return isNaN(n) ? 0 : n; };
+// acepta 31200,5 · 31.200,500 · 31,200.500 · 31,200,500 · 31200.5 · 31.200.500
+const parseNum = s => {
+  if (s === "" || s == null) return 0;
+  if (typeof s === "number") return s;
+  let t = String(s).replace(/[^\d.,-]/g, "");
+  const ip = t.lastIndexOf("."), ic = t.lastIndexOf(",");
+  if (ip >= 0 && ic >= 0) {                       // los dos: el último es el decimal
+    t = ic > ip ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  } else if (ic >= 0) {                           // solo comas
+    t = (t.match(/,/g).length > 1) ? t.replace(/,/g, "") : t.replace(",", ".");
+  } else if (ip >= 0) {                           // solo puntos: 31.200 es miles, 31200.5 es decimal
+    if (t.match(/\./g).length > 1 || /^-?\d{1,3}\.\d{3}$/.test(t)) t = t.replace(/\./g, "");
+  }
+  const n = parseFloat(t); return isNaN(n) ? 0 : n;
+};
 const fmtKg = t => Math.round(t * 1000).toLocaleString("es-AR");
 // un buque no carga 200.000 tn por permiso: si el número es mayor, vino en kilos
 const aTn = n => n >= 200000 ? n / 1000 : n;
@@ -979,7 +993,7 @@ function parsePermiso(items){
   };
   const lineas = [...it].sort((a, b) => (Math.round(b.y) - Math.round(a.y)) || (a.x - b.x));
   const full = lineas.map(i => i.s).join(" ");
-  const num = s => { const n = parseFloat(String(s).replace(/\./g, "").replace(",", ".")); return isNaN(n) ? 0 : n; };
+  const num = parseNum;
 
   const md = full.match(/\b(\d{2})\s+(\d{3})\s+([A-Z]{2}\d{2})\s+(\d{6})\s+([A-Z])\b/);
   const doc = md ? md.slice(1).join(" ") : "";
@@ -1003,7 +1017,7 @@ function parsePermiso(items){
 
 /* ---------- cumplidos (mail o Excel) ---------- */
 const RE_EST = t => /no\s*embarc/i.test(t) ? "NO EMBARCO" : /diferencia/i.test(t) ? "CON DIFERENCIA" : /conforme/i.test(t) ? "CONFORME" : "";
-const RE_NUM = /\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?/g;
+const RE_NUM = /\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?:,\d{3})+\.\d+|\d{1,3}(?:,\d{3}){2,}|\d+(?:,\d+)?/g;
 // limpia lo que no es cantidad: el permiso, fechas, horas y números de contrato/otros
 function limpiar(t, rePerm){
   return t.replace(/\b\d{2}\s*\d{3}\s*[A-Z]{2}\d{2}\s*\d{6}\s*[A-Z]\b/gi, " ")
