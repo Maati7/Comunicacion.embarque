@@ -503,9 +503,9 @@ function armar(b, sel, ex = "all"){
   const filas = lista.map((p, i) => {
     const t = tnDef(p, def);
     if (def) { const celda = (p.aplicTxt || "").trim() || aplicDe(p);
-      if (estadoDe(p) === "NO EMBARCO" && p.sinHora && !p.iniDef && !p.finDef) return [p.doc, p.merc, fmtKg(t), celda, "", ""];
+      if (estadoDe(p) === "NO EMBARCO" && p.sinHora && !p.iniDef && !p.finDef) return [p.doc, p.merc, fmtTn(t), celda, "", ""];
       const fg = fechasDe(b, p);
-      return [p.doc, p.merc, fmtKg(t), celda, fmtDT(p.iniDef || fg.inicio), fmtDT(p.finDef || fg.fin)]; }
+      return [p.doc, p.merc, fmtTn(t), celda, fmtDT(p.iniDef || fg.inicio), fmtDT(p.finDef || fg.fin)]; }
     return [p.doc, p.merc, fmtKg(t), gral ? expEtiq(b, expKey(p)) : destDe(b, p), fmtDT(p.inicio), ""];
   });
   const resalt = lista.map(p => !!p.resaltar);
@@ -514,7 +514,7 @@ function armar(b, sel, ex = "all"){
   // con varios exportadores cada fila lleva el color de su exportador (y negrita si está resaltada)
   const colorFila = lista.map(p => colExp(expKey(p)) || (p.resaltar ? AMARILLO : null));
   const totT = lista.reduce((s, p) => s + tnDef(p, def), 0);
-  const total = fmtKg(totT);
+  const total = def ? fmtTn(totT) : fmtKg(totT); // la definitiva va en toneladas con coma
   const nombre = (def ? "DEFINITIVA" : n === 0 ? "PREVIA" : `PREVIA COMPLEMENTARIA ${n}`) + (gral ? " GRAL" : ex !== "all" ? " " + expAbrev(b, ex) : "");
   return { b, def, n, ex, gral, resalt, colorFila, expColor: exps.map(k => colExp(k) || (lista.some(p => p.resaltar && expKey(p) === k) ? AMARILLO : null)), titulo, col4, filas, total, nombre, vacia: !lista.length,
     destinos: [...new Set(lista.map(p => destDe(b, p)).filter(Boolean))].join(" / ") || b.destino, exportadores: exps.map(k => expNombre(b, k)), expResalt: exps.map(k => lista.some(p => p.resaltar && expKey(p) === k)), abrevs: exps.map(k => expAbrev(b, k)) };
