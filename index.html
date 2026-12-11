@@ -174,6 +174,11 @@ textarea{resize:vertical;font-size:15px}
       <label class="f" style="max-width:240px"><span>Fecha de presentación</span><input type="date" id="fechaPres"></label>
       <label class="f" style="max-width:320px;margin-top:12px"><span>Firma</span><select id="firmante"></select></label>
       <label class="check" style="margin-top:12px"><input type="checkbox" id="incluirFirma"> Incluir firma en el PDF</label>
+      <div class="f" style="margin-top:12px"><span>Cantidades en la planilla</span>
+        <div class="chips" id="chipsFormato" style="margin-top:4px">
+          <button type="button" class="chip" data-fmt="tn">23.538,830 (con coma)</button>
+          <button type="button" class="chip" data-fmt="kg">23.538.830 (con puntos)</button>
+        </div></div>
       <label class="check" style="margin-top:8px"><input type="checkbox" id="expCompleto"> Nombre completo del exportador (no abreviado) en las notas y la unificada</label>
     </div>
     <div class="card" id="notaBox" hidden>
@@ -263,6 +268,8 @@ const fmtKg = t => Math.round(t * 1000).toLocaleString("es-AR");
 // un buque no carga 200.000 tn por permiso: si el número es mayor, vino en kilos
 const aTn = n => n >= 200000 ? n / 1000 : n;
 const fmtTn = t => t.toLocaleString("es-AR", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+// formato de la columna TONS.: "tn" = 23.538,830 (con coma) · "kg" = 23.538.830 (todo con puntos)
+const fmtCant = t => S.formatoCant === "kg" ? fmtKg(t) : fmtTn(t);
 const pad = n => String(n).padStart(2, "0");
 function fmtDT(v){ if (!v) return ""; const d = new Date(v); if (isNaN(d)) return ""; return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${String(d.getFullYear()).slice(2)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function fmtD(v){ if (!v) return ""; const [y,m,d] = v.split("-"); return `${d}/${m}/${y}`; }
@@ -503,10 +510,10 @@ function armar(b, sel, ex = "all"){
   const filas = lista.map((p, i) => {
     const t = tnDef(p, def);
     if (def) { const celda = (p.aplicTxt || "").trim() || aplicDe(p);
-      if (estadoDe(p) === "NO EMBARCO" && p.sinHora && !p.iniDef && !p.finDef) return [p.doc, p.merc, fmtTn(t), celda, "", ""];
+      if (estadoDe(p) === "NO EMBARCO" && p.sinHora && !p.iniDef && !p.finDef) return [p.doc, p.merc, fmtCant(t), celda, "", ""];
       const fg = fechasDe(b, p);
-      return [p.doc, p.merc, fmtTn(t), celda, fmtDT(p.iniDef || fg.inicio), fmtDT(p.finDef || fg.fin)]; }
-    return [p.doc, p.merc, fmtKg(t), gral ? expEtiq(b, expKey(p)) : destDe(b, p), fmtDT(p.inicio), ""];
+      return [p.doc, p.merc, fmtCant(t), celda, fmtDT(p.iniDef || fg.inicio), fmtDT(p.finDef || fg.fin)]; }
+    return [p.doc, p.merc, fmtCant(t), gral ? expEtiq(b, expKey(p)) : destDe(b, p), fmtDT(p.inicio), ""];
   });
   const resalt = lista.map(p => !!p.resaltar);
   const porColor = def && exps.length > 1;
@@ -514,7 +521,7 @@ function armar(b, sel, ex = "all"){
   // con varios exportadores cada fila lleva el color de su exportador (y negrita si está resaltada)
   const colorFila = lista.map(p => colExp(expKey(p)) || (p.resaltar ? AMARILLO : null));
   const totT = lista.reduce((s, p) => s + tnDef(p, def), 0);
-  const total = def ? fmtTn(totT) : fmtKg(totT); // la definitiva va en toneladas con coma
+  const total = fmtCant(totT);
   const nombre = (def ? "DEFINITIVA" : n === 0 ? "PREVIA" : `PREVIA COMPLEMENTARIA ${n}`) + (gral ? " GRAL" : ex !== "all" ? " " + expAbrev(b, ex) : "");
   return { b, def, n, ex, gral, resalt, colorFila, expColor: exps.map(k => colExp(k) || (lista.some(p => p.resaltar && expKey(p) === k) ? AMARILLO : null)), titulo, col4, filas, total, nombre, vacia: !lista.length,
     destinos: [...new Set(lista.map(p => destDe(b, p)).filter(Boolean))].join(" / ") || b.destino, exportadores: exps.map(k => expNombre(b, k)), expResalt: exps.map(k => lista.some(p => p.resaltar && expKey(p) === k)), abrevs: exps.map(k => expAbrev(b, k)) };
@@ -570,6 +577,7 @@ function renderGenerar(){
   if (!$("#fechaPres").value) $("#fechaPres").value = hoyISO();
   $("#incluirFirma").checked = !!S.incluirFirma;
   $("#expCompleto").checked = !!S.expCompleto;
+  document.querySelectorAll("#chipsFormato [data-fmt]").forEach(bt => { const on = (S.formatoCant || "tn") === bt.dataset.fmt; bt.classList.toggle("on", on); bt.setAttribute("aria-pressed", on); });
   $("#firmante").innerHTML = todasFirmas().length ? todasFirmas().map(f => `<option value="${f.id}" ${f.id === F().id ? "selected" : ""}>${esc(f.aclaracion || "(sin aclaración)")}</option>`).join("") : `<option value="">Cargá una firma en la pestaña Firma</option>`;
   if (!multiExp(b) || (exSel !== "all" && !expKeys(b).includes(exSel))) exSel = "all";
   $("#chipsExp").innerHTML = multiExp(b) ? [["all", "Unificada (todos)"], ...expKeys(b).map(k => [k, expAbrev(b, k)])]
@@ -591,6 +599,7 @@ function renderGenerar(){
 $("#chipsExp").addEventListener("click", e => { const v = e.target.dataset?.ex; if (v == null) return; exSel = v; renderGenerar(); });
 $("#chipsCom").addEventListener("click", e => { const v = e.target.dataset?.com; if (v == null) return; comSel = v; renderGenerar(); });
 $("#fechaPres").addEventListener("change", renderGenerar);
+$("#chipsFormato").addEventListener("click", e => { const bt = e.target.closest("[data-fmt]"); if (!bt) return; S.formatoCant = bt.dataset.fmt; save(); renderGenerar(); });
 $("#expCompleto").addEventListener("change", e => { S.expCompleto = e.target.checked; save(); renderGenerar(); });
 $("#incluirFirma").addEventListener("change", e => { S.incluirFirma = e.target.checked; save(); renderGenerar(); });
 $("#firmante").addEventListener("change", e => { if (e.target.value) { S.firmaSel = e.target.value; save(); renderGenerar(); renderFirma(); } });
